@@ -53,7 +53,14 @@ class _AddOrEditEventState extends ConsumerState<AddOrEditEvent> {
   ProFontType? selectedFont;
   ThemeData defaultTheme = ProThemes.themes[ProThemeType.midnight]!.theme;
   ProThemeType defaultThemeType = ProThemeType.midnight;
-  ProEffectType defaultEffect = ProEffectType.snowflake;
+  /// Season-based default effect (northern hemisphere months).
+  ProEffectType get defaultEffect {
+    final month = DateTime.now().month;
+    if (month == 12 || month <= 2) return ProEffectType.snowflake; // winter
+    if (month <= 5) return ProEffectType.hearts; // spring
+    if (month <= 8) return ProEffectType.bubbles; // summer
+    return ProEffectType.fall_leaves; // autumn
+  }
   final CookiesService cookiesService = AppFactory().cookiesService;
   late final FocusNode _eventNameFocusNode;
   late final TextEditingController _descriptionController;
