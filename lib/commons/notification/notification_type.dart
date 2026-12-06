@@ -12,6 +12,7 @@ enum NotificationType {
     channelId: 'event_reminders',
     idBase: 1000,
   ),
+
   /// Fires at startDateTime.
   /// idBase must be >= 1000000 so IDs never overlap with twoHourReminder range.
   eventStart(

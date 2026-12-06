@@ -78,7 +78,10 @@ void main() {
         startDateTime: DateTime.now().add(const Duration(hours: 5)),
         hosts: [hostUser],
         attendees: [
-          Attendee(user: goingUser, rsvpStatus: RSVPStatus.GOING, rsvpDate: DateTime.now()),
+          Attendee(
+              user: goingUser,
+              rsvpStatus: RSVPStatus.GOING,
+              rsvpDate: DateTime.now()),
         ],
       );
       expect(checker.shouldScheduleForEvent(event, null), isFalse);
@@ -90,7 +93,10 @@ void main() {
         startDateTime: DateTime.now().add(const Duration(hours: 5)),
         hosts: [hostUser],
         attendees: [
-          Attendee(user: goingUser, rsvpStatus: RSVPStatus.GOING, rsvpDate: DateTime.now()),
+          Attendee(
+              user: goingUser,
+              rsvpStatus: RSVPStatus.GOING,
+              rsvpDate: DateTime.now()),
         ],
       );
       expect(checker.shouldScheduleForEvent(event, goingUser), isFalse);
@@ -102,7 +108,10 @@ void main() {
         startDateTime: null,
         hosts: [hostUser],
         attendees: [
-          Attendee(user: goingUser, rsvpStatus: RSVPStatus.GOING, rsvpDate: DateTime.now()),
+          Attendee(
+              user: goingUser,
+              rsvpStatus: RSVPStatus.GOING,
+              rsvpDate: DateTime.now()),
         ],
       );
       expect(checker.shouldScheduleForEvent(event, goingUser), isFalse);
@@ -114,7 +123,10 @@ void main() {
         startDateTime: DateTime.now().subtract(const Duration(hours: 1)),
         hosts: [hostUser],
         attendees: [
-          Attendee(user: goingUser, rsvpStatus: RSVPStatus.GOING, rsvpDate: DateTime.now()),
+          Attendee(
+              user: goingUser,
+              rsvpStatus: RSVPStatus.GOING,
+              rsvpDate: DateTime.now()),
         ],
       );
       expect(checker.shouldScheduleForEvent(event, goingUser), isFalse);
@@ -127,7 +139,10 @@ void main() {
         startDateTime: now,
         hosts: [hostUser],
         attendees: [
-          Attendee(user: goingUser, rsvpStatus: RSVPStatus.GOING, rsvpDate: DateTime.now()),
+          Attendee(
+              user: goingUser,
+              rsvpStatus: RSVPStatus.GOING,
+              rsvpDate: DateTime.now()),
         ],
       );
       expect(checker.shouldScheduleForEvent(event, goingUser), isFalse);
@@ -139,7 +154,10 @@ void main() {
         startDateTime: DateTime.now().add(const Duration(hours: 5)),
         hosts: [hostUser],
         attendees: [
-          Attendee(user: goingUser, rsvpStatus: RSVPStatus.GOING, rsvpDate: DateTime.now()),
+          Attendee(
+              user: goingUser,
+              rsvpStatus: RSVPStatus.GOING,
+              rsvpDate: DateTime.now()),
         ],
       );
       expect(checker.shouldScheduleForEvent(event, goingUser), isTrue);
@@ -151,13 +169,17 @@ void main() {
         startDateTime: DateTime.now().add(const Duration(hours: 5)),
         hosts: [hostUser],
         attendees: [
-          Attendee(user: maybeUser, rsvpStatus: RSVPStatus.MAYBE, rsvpDate: DateTime.now()),
+          Attendee(
+              user: maybeUser,
+              rsvpStatus: RSVPStatus.MAYBE,
+              rsvpDate: DateTime.now()),
         ],
       );
       expect(checker.shouldScheduleForEvent(event, maybeUser), isTrue);
     });
 
-    test('returns true for future event when user is host (even without RSVP)', () {
+    test('returns true for future event when user is host (even without RSVP)',
+        () {
       final event = createEvent(
         id: 'e1',
         startDateTime: DateTime.now().add(const Duration(hours: 5)),
@@ -173,7 +195,10 @@ void main() {
         startDateTime: DateTime.now().add(const Duration(hours: 5)),
         hosts: [hostUser],
         attendees: [
-          Attendee(user: notGoingUser, rsvpStatus: RSVPStatus.NOT_GOING, rsvpDate: DateTime.now()),
+          Attendee(
+              user: notGoingUser,
+              rsvpStatus: RSVPStatus.NOT_GOING,
+              rsvpDate: DateTime.now()),
         ],
       );
       expect(checker.shouldScheduleForEvent(event, notGoingUser), isFalse);
@@ -185,7 +210,10 @@ void main() {
         startDateTime: DateTime.now().add(const Duration(hours: 5)),
         hosts: [hostUser],
         attendees: [
-          Attendee(user: goingUser, rsvpStatus: RSVPStatus.GOING, rsvpDate: DateTime.now()),
+          Attendee(
+              user: goingUser,
+              rsvpStatus: RSVPStatus.GOING,
+              rsvpDate: DateTime.now()),
         ],
       );
       expect(checker.shouldScheduleForEvent(event, undecidedUser), isFalse);

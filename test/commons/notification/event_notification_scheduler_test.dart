@@ -4,11 +4,37 @@ import 'package:merrymakin/commons/notification/notification_type.dart';
 
 void main() {
   group('Notification type ID ranges', () {
-    test('eventStart idBase is high enough to avoid overlap with twoHourReminder', () {
+    test(
+        'eventStart idBase is high enough to avoid overlap with twoHourReminder',
+        () {
       // EventNotificationScheduler uses idBase + (hash % 999000), so twoHourReminder
       // range is [1000, 999999]. eventStart must use idBase >= 1000000 so ranges never overlap.
       expect(NotificationType.eventStart.idBase, greaterThanOrEqualTo(1000000));
       expect(NotificationType.twoHourReminder.idBase, lessThan(1000000));
+    });
+  });
+
+  group('EventNotificationScheduler.notificationId', () {
+    test('is deterministic', () {
+      for (final type in NotificationType.values) {
+        expect(EventNotificationScheduler.notificationId('ev-1', type),
+            EventNotificationScheduler.notificationId('ev-1', type));
+      }
+      // Pinned value guards against a switch to a per-process seeded hash.
+      expect(
+          EventNotificationScheduler.notificationId(
+              'ev-1', NotificationType.eventStart),
+          1671020);
+    });
+
+    test('differs per type and stays in the type range', () {
+      final a = EventNotificationScheduler.notificationId(
+          'ev-1', NotificationType.twoHourReminder);
+      final b = EventNotificationScheduler.notificationId(
+          'ev-1', NotificationType.eventStart);
+      expect(a, isNot(b));
+      expect(a, inInclusiveRange(1000, 999999));
+      expect(b, greaterThanOrEqualTo(1000000));
     });
   });
 
@@ -22,8 +48,10 @@ void main() {
     });
 
     test('returns null for invalid JSON payload', () {
-      expect(EventNotificationScheduler.getEventIdFromPayload('not json'), isNull);
-      expect(EventNotificationScheduler.getEventIdFromPayload('{invalid'), isNull);
+      expect(
+          EventNotificationScheduler.getEventIdFromPayload('not json'), isNull);
+      expect(
+          EventNotificationScheduler.getEventIdFromPayload('{invalid'), isNull);
     });
 
     test('returns null when payload has no eventId key', () {
@@ -35,7 +63,8 @@ void main() {
 
     test('returns eventId when payload is valid JSON with eventId', () {
       expect(
-        EventNotificationScheduler.getEventIdFromPayload('{"eventId":"ev-123"}'),
+        EventNotificationScheduler.getEventIdFromPayload(
+            '{"eventId":"ev-123"}'),
         equals('ev-123'),
       );
     });
@@ -59,7 +88,8 @@ void main() {
     test('handles numeric eventId by returning null (type mismatch)', () {
       // Decoding returns int; cast to String? fails, so we get null or cast error.
       // In practice payload is always jsonEncode({eventId: event.id}) so string.
-      final result = EventNotificationScheduler.getEventIdFromPayload('{"eventId":123}');
+      final result =
+          EventNotificationScheduler.getEventIdFromPayload('{"eventId":123}');
       expect(result, isNull);
     });
   });

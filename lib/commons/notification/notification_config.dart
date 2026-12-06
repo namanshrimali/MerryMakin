@@ -9,7 +9,8 @@ abstract class NotificationEligibilityChecker {
 }
 
 /// Default: schedule for GOING, MAYBE, or host; only for future events.
-class DefaultNotificationEligibilityChecker implements NotificationEligibilityChecker {
+class DefaultNotificationEligibilityChecker
+    implements NotificationEligibilityChecker {
   @override
   bool shouldScheduleForEvent(Event event, User? user) {
     if (user == null || event.id == null || event.startDateTime == null) {

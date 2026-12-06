@@ -16,9 +16,9 @@ class EventNotificationScheduler implements NotificationScheduler {
   EventNotificationScheduler({
     NotificationEligibilityChecker? eligibilityChecker,
     void Function(String? eventId)? onNotificationTap,
-  }) : _eligibilityChecker =
+  })  : _eligibilityChecker =
             eligibilityChecker ?? DefaultNotificationEligibilityChecker(),
-       _onNotificationTap = onNotificationTap;
+        _onNotificationTap = onNotificationTap;
 
   final NotificationEligibilityChecker _eligibilityChecker;
   void Function(String? eventId)? _onNotificationTap;
@@ -27,6 +27,7 @@ class EventNotificationScheduler implements NotificationScheduler {
   bool _initialized = false;
 
   static const String _payloadKeyEventId = 'eventId';
+  static const String _payloadKeyType = 'type';
 
   /// Set before [initialize] to handle notification taps (e.g. navigate to event).
   set onNotificationTap(void Function(String? eventId)? callback) {
@@ -123,8 +124,19 @@ class EventNotificationScheduler implements NotificationScheduler {
   }
 
   @override
-  Future<void> scheduleForEvent(Event event, User? user) async {
-    if (kIsWeb || !_initialized) return;
+  Future<void> scheduleForEvent(Event event, User? user) {
+    if (kIsWeb || !_initialized) return Future.value();
+    return _synchronized(() async {
+      _lastSyncSignature = null;
+      final pending = await _plugin.pendingNotificationRequests();
+      if (event.id != null) {
+        await _cancelPendingWhere(pending, (id) => id == event.id);
+      }
+      await _scheduleForEventUnlocked(event, user);
+    });
+  }
+
+  Future<void> _scheduleForEventUnlocked(Event event, User? user) async {
     if (!_eligibilityChecker.shouldScheduleForEvent(event, user)) return;
     if (event.id == null || event.startDateTime == null) return;
 
@@ -135,10 +147,11 @@ class EventNotificationScheduler implements NotificationScheduler {
       final scheduledAt = eventStart.subtract(type.offset);
       if (!scheduledAt.isAfter(now)) continue;
 
-      final id = _notificationId(event.id!, type);
+      final id = notificationId(event.id!, type);
       final details = _notificationDetails(type);
       final copy = type.copy(event);
-      final payload = jsonEncode({_payloadKeyEventId: event.id});
+      final payload = jsonEncode(
+          {_payloadKeyEventId: event.id, _payloadKeyType: type.name});
 
       final tzScheduled = tz.TZDateTime.from(scheduledAt, tz.local);
 
@@ -177,58 +190,106 @@ class EventNotificationScheduler implements NotificationScheduler {
   }
 
   @override
-  Future<void> cancelForEvent(String eventId) async {
-    if (kIsWeb || !_initialized) return;
-    for (final type in NotificationType.values) {
-      final id = _notificationId(eventId, type);
-      try {
-        await _plugin.cancel(id);
-      } catch (_) {}
-    }
+  Future<void> cancelForEvent(String eventId) {
+    if (kIsWeb || !_initialized) return Future.value();
+    return _synchronized(() async {
+      _lastSyncSignature = null;
+      final pending = await _plugin.pendingNotificationRequests();
+      await _cancelPendingWhere(pending, (id) => id == eventId);
+    });
   }
 
   @override
-  Future<void> syncAll(List<Event> events, User? user) async {
-    if (kIsWeb || !_initialized) return;
+  Future<void> syncAll(List<Event> events, User? user) {
+    if (kIsWeb || !_initialized) return Future.value();
+    return _synchronized(() async {
+      final eligible = <Event>[
+        for (final e in events)
+          if (e.id != null &&
+              _eligibilityChecker.shouldScheduleForEvent(e, user))
+            e,
+      ];
 
-    final seenIds = <String>{};
-    for (final event in events) {
-      if (event.id == null) continue;
-      seenIds.add(event.id!);
-      if (_eligibilityChecker.shouldScheduleForEvent(event, user)) {
-        await cancelForEvent(event.id!);
-        await scheduleForEvent(event, user);
-      } else {
-        await cancelForEvent(event.id!);
+      // Skip work if nothing relevant changed since the last successful sync.
+      final signature = _signature(eligible, user);
+      if (signature == _lastSyncSignature) return;
+
+      final pending = await _plugin.pendingNotificationRequests();
+      final eligibleIds = eligible.map((e) => e.id!).toSet();
+
+      // Cancel everything pending for ineligible/unknown events, plus anything
+      // with an unreadable payload. Payload-based matching means this also clears
+      // stale duplicates scheduled under IDs from older (unstable) ID schemes.
+      await _cancelPendingWhere(
+          pending, (id) => id == null || !eligibleIds.contains(id));
+
+      // For eligible events, drop every pending copy and schedule fresh.
+      await _cancelPendingWhere(
+          pending, (id) => id != null && eligibleIds.contains(id));
+      for (final event in eligible) {
+        await _scheduleForEventUnlocked(event, user);
       }
-    }
+      _lastSyncSignature = signature;
+    });
+  }
 
-    final pending = await _plugin.pendingNotificationRequests();
+  @override
+  Future<void> cancelAll() {
+    if (kIsWeb || !_initialized) return Future.value();
+    return _synchronized(() async {
+      _lastSyncSignature = null;
+      await _plugin.cancelAll();
+    });
+  }
+
+  /// Cancels pending requests whose payload eventId satisfies [test]
+  /// (the argument is null when the payload is missing/unparseable).
+  Future<void> _cancelPendingWhere(
+    List<PendingNotificationRequest> pending,
+    bool Function(String? eventId) test,
+  ) async {
     for (final p in pending) {
-      final payload = p.payload;
-      if (payload == null || payload.isEmpty) continue;
+      if (!test(getEventIdFromPayload(p.payload))) continue;
       try {
-        final map = jsonDecode(payload) as Map<String, dynamic>;
-        final eventId = map[_payloadKeyEventId] as String?;
-        if (eventId != null && !seenIds.contains(eventId)) {
-          await cancelForEvent(eventId);
-        }
+        await _plugin.cancel(p.id);
       } catch (_) {}
     }
   }
 
-  @override
-  Future<void> cancelAll() async {
-    if (kIsWeb || !_initialized) return;
-    await _plugin.cancelAll();
+  String _signature(List<Event> eligible, User? user) {
+    final parts = eligible
+        .map((e) => '${e.id}|${e.startDateTime?.millisecondsSinceEpoch}|'
+            '${e.name}|${e.location}')
+        .toList()
+      ..sort();
+    return '${user?.id}#${parts.join(';')}';
   }
 
-  /// Notification IDs must be unique and non-overlapping across (eventId, type)
-  /// to avoid cancelling the wrong notification. Each type uses a separate range.
+  // Serializes all scheduler operations so concurrent calls (e.g. syncAll on
+  // every rebuild + RSVP changes) cannot interleave.
+  Future<void> _queue = Future.value();
+
+  Future<T> _synchronized<T>(Future<T> Function() op) {
+    final result = _queue.then((_) => op());
+    _queue = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
+
+  String? _lastSyncSignature;
+
+  /// Notification IDs only need to be stable across launches; cancellation is
+  /// done by payload, so a rare collision cannot orphan notifications.
+  /// NOTE: do not use Object.hash here - it is seeded per process.
   static const int _idRangePerType = 999000;
 
-  int _notificationId(String eventId, NotificationType type) {
-    final hash = Object.hash(eventId, type.name) & 0x7FFFFFFF;
+  @visibleForTesting
+  static int notificationId(String eventId, NotificationType type) {
+    // FNV-1a 32-bit over '<eventId>|<type>'.
+    var hash = 0x811C9DC5;
+    for (final unit in '$eventId|${type.name}'.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    }
     return type.idBase + (hash % _idRangePerType);
   }
 
