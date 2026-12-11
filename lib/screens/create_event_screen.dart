@@ -57,7 +57,7 @@ class _AddOrEditEventState extends ConsumerState<AddOrEditEvent> {
   ProEffectType get defaultEffect {
     final month = DateTime.now().month;
     if (month == 12 || month <= 2) return ProEffectType.snowflake; // winter
-    if (month <= 5) return ProEffectType.hearts; // spring
+    if (month <= 5) return ProEffectType.sakura; // spring
     if (month <= 8) return ProEffectType.bubbles; // summer
     return ProEffectType.fall_leaves; // autumn
   }
@@ -1152,9 +1152,12 @@ class _AddOrEditEventState extends ConsumerState<AddOrEditEvent> {
               textStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
           ),
-          SizedBox(
-            height: 400,
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.6,
+            ),
             child: GridView.builder(
+              shrinkWrap: true,
               padding: const EdgeInsets.all(16),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
@@ -1165,7 +1168,7 @@ class _AddOrEditEventState extends ConsumerState<AddOrEditEvent> {
               itemCount: ProEffectType.values.length,
               itemBuilder: (context, index) {
                 final effectType = ProEffectType.values[index];
-                final isSelected = selectedEffect == effectType || defaultEffect == effectType;
+                final isSelected = (selectedEffect ?? defaultEffect) == effectType;
 
                 return InkWell(
                   onTap: () {
@@ -1259,6 +1262,8 @@ class _AddOrEditEventState extends ConsumerState<AddOrEditEvent> {
         return Icons.favorite;
       case ProEffectType.fall_leaves:
         return Icons.eco;
+      case ProEffectType.sakura:
+        return Icons.local_florist;
       // TODO: Handle this case.
     }
   }

@@ -6,6 +6,7 @@ enum ProEffectType {
   none,
   snowflake,
   fall_leaves,
+  sakura,
   stars,
   balloons,
 
@@ -42,6 +43,8 @@ extension ProEffectTypeExtension on ProEffectType {
       //   return 'Glowing Lanterns';
       case ProEffectType.fall_leaves:
         return 'Fall leaves';
+      case ProEffectType.sakura:
+        return 'Sakura Petals';
     }
   }
 }
@@ -97,10 +100,16 @@ class _ProThemeEffectsState extends State<ProThemeEffects>
       rotationSpeed = 5 + random.nextDouble() * 1.5;
     }
     
+    if (widget.effectType == ProEffectType.sakura) {
+      // Controller runs 300s per cycle; ~60-100 cycles gives a 3-5s flutter
+      rotationSpeed = 60 + random.nextDouble() * 40;
+    }
+
     // Determine wind sensitivity based on effect type
     double windSensitivity = 0.0;
-    if (widget.effectType == ProEffectType.fall_leaves) {
-      // Leaves are most affected by wind
+    if (widget.effectType == ProEffectType.fall_leaves ||
+        widget.effectType == ProEffectType.sakura) {
+      // Leaves and petals are most affected by wind
       windSensitivity = 20 + random.nextDouble() * 10;
     } else if (widget.effectType == ProEffectType.snowflake) {
       // Snowflakes drift with wind but less than leaves
@@ -126,7 +135,9 @@ class _ProThemeEffectsState extends State<ProThemeEffects>
         random.nextDouble() * widget.size.height,
       ),
       size: initialSize + 10 + random.nextDouble() * 20,
-      speed: 5 + random.nextDouble(),
+      speed: widget.effectType == ProEffectType.sakura
+          ? 7.5 + random.nextDouble() * 1.5
+          : 5 + random.nextDouble(),
       angle: random.nextDouble() * pi * 2,
       rotationSpeed: rotationSpeed,
       snowflakeType: snowflakeType,
@@ -221,6 +232,15 @@ class EffectPainter extends CustomPainter {
     if (effectType == ProEffectType.fall_leaves) {
       effectColors = [Colors.orangeAccent, Colors.red];
     }
+    if (effectType == ProEffectType.sakura) {
+      effectColors = const [
+        Color(0xFFFFD1DC), // Pale blossom
+        Color(0xFFFFB7C5), // Sakura pink
+        Color(0xFFFFC8D6),
+        Color(0xFFF9A8BE),
+        Color(0xFFFFE0E8), // Almost white
+      ];
+    }
     // Romantic colors for hearts - soft pinks, roses, and warm reds
     if (effectType == ProEffectType.hearts) {
       if (themeType == ProThemeType.romantic) {
@@ -249,6 +269,7 @@ class EffectPainter extends CustomPainter {
       // Rotate through colors for Chinese New Year theme
       if (effectType == ProEffectType.confetti ||
           effectType == ProEffectType.fall_leaves ||
+          effectType == ProEffectType.sakura ||
           effectType == ProEffectType.snowflake ||
           effectType == ProEffectType.hearts) {
         paint.color =
@@ -349,12 +370,67 @@ class EffectPainter extends CustomPainter {
         case ProEffectType.balloons:
           _drawBalloon(canvas, currentPosition, effect.size, paint);
           break;
+        case ProEffectType.sakura:
+          // Petals sway side to side and tumble, each on its own rhythm
+          final t = progress * 2 * pi * effect.rotationSpeed;
+          final sway = sin(t + effect.windPhase) * 12;
+          final spin = effect.angle + sin(t * 0.7 + effect.windPhase) * 0.9 + windDirection * 0.2;
+          final flip = cos(t * 1.3 + effect.angle); // 3D flutter
+          _drawSakuraPetal(canvas, currentPosition.translate(sway, 0),
+              effect.size * 0.9, spin, flip, paint);
+          break;
         case ProEffectType.fall_leaves:
           _drawMapleLeaf(
               canvas, currentPosition, effect.size, currentAngle, paint);
           break;
       }
     }
+  }
+
+  void _drawSakuraPetal(Canvas canvas, Offset center, double size,
+      double rotation, double flip, Paint paint) {
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(rotation);
+    // Flip squashes the petal along one axis, like it turning in the air
+    canvas.scale(1.0, 0.25 + 0.75 * flip.abs());
+
+    final w = size * 0.5;
+    final h = size * 0.6;
+    // Heart-ish petal with the signature notch at the tip
+    final path = Path()
+      ..moveTo(0, h)
+      ..cubicTo(-w * 1.3, h * 0.5, -w * 1.1, -h * 0.7, -w * 0.25, -h)
+      ..lineTo(0, -h * 0.72) // notch
+      ..lineTo(w * 0.25, -h)
+      ..cubicTo(w * 1.1, -h * 0.7, w * 1.3, h * 0.5, 0, h)
+      ..close();
+
+    final base = paint.color;
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(0, 0.8),
+          radius: 1.3,
+          colors: [
+            Color.lerp(base, const Color(0xFFE75480), 0.5)!
+                .withOpacity(base.opacity),
+            base,
+            Colors.white.withOpacity(base.opacity * 0.8),
+          ],
+          stops: const [0.0, 0.5, 1.0],
+        ).createShader(Rect.fromLTRB(-w, -h, w, h)),
+    );
+    // Faint centre vein
+    canvas.drawLine(
+      Offset(0, h * 0.9),
+      Offset(0, -h * 0.4),
+      Paint()
+        ..color = const Color(0xFFE75480).withOpacity(0.15)
+        ..strokeWidth = 0.6,
+    );
+    canvas.restore();
   }
 
   void _drawBubble(Canvas canvas, Offset center, double size, Paint paint) {
