@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:merrymakin/commons/models/event.dart';
 import 'package:merrymakin/commons/models/user.dart';
+import 'package:merrymakin/commons/notification/live_activity_service.dart';
 import 'package:merrymakin/commons/notification/notification_config.dart';
 import 'package:merrymakin/commons/notification/notification_scheduler.dart';
 import 'package:merrymakin/commons/notification/notification_type.dart';
@@ -25,6 +26,7 @@ class EventNotificationScheduler implements NotificationScheduler {
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   bool _initialized = false;
+  final LiveActivityService _liveActivity = LiveActivityService();
 
   static const String _payloadKeyEventId = 'eventId';
   static const String _payloadKeyType = 'type';
@@ -210,6 +212,9 @@ class EventNotificationScheduler implements NotificationScheduler {
             e,
       ];
 
+      // Time-dependent, so run before the signature short-circuit below.
+      await _liveActivity.syncForEvents(eligible);
+
       // Skip work if nothing relevant changed since the last successful sync.
       final signature = _signature(eligible, user);
       if (signature == _lastSyncSignature) return;
@@ -239,6 +244,7 @@ class EventNotificationScheduler implements NotificationScheduler {
     return _synchronized(() async {
       _lastSyncSignature = null;
       await _plugin.cancelAll();
+      await _liveActivity.endAll();
     });
   }
 

@@ -16,6 +16,9 @@ import GoogleMaps
     }
     UNUserNotificationCenter.current().delegate = self
     GeneratedPluginRegistrant.register(with: self)
+    if let messenger = self.registrar(forPlugin: "LiveActivityBridge")?.messenger() {
+      LiveActivityBridge.register(with: messenger)
+    }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 }
