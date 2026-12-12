@@ -33,6 +33,21 @@ class CelebrationConfig {
   final double maxBlastForce;
   final ConfettiVerticalPosition verticalPosition;
 
+  /// Air resistance for confetti pieces (higher = slows faster, floats more)
+  final double particleDrag;
+
+  /// How far cannons are pulled in from the screen edges (0 = at the edges,
+  /// 1 = all at the center). Applies when there are 2+ controllers.
+  final double horizontalInset;
+
+  /// Explicit vertical origin of the cannons in alignment units
+  /// (-1 = top, 0 = middle, 1 = bottom). Overrides [verticalPosition] when set.
+  final double? originY;
+
+  /// Size range of each confetti piece
+  final Size minParticleSize;
+  final Size maxParticleSize;
+
   /// Number of controllers to create for fuller effect
   final int numberOfControllers;
 
@@ -54,6 +69,11 @@ class CelebrationConfig {
     this.minBlastForce = 0.05,
     this.maxBlastForce = 0.12,
     this.verticalPosition = ConfettiVerticalPosition.center,
+    this.particleDrag = 0.05,
+    this.horizontalInset = 0.0,
+    this.originY,
+    this.minParticleSize = const Size(20, 10),
+    this.maxParticleSize = const Size(30, 15),
     this.numberOfControllers = 3,
     this.spreadAngle = 0.0,
     this.emojis = const [],
@@ -70,6 +90,11 @@ class CelebrationConfig {
         minBlastForce == other.minBlastForce &&
         maxBlastForce == other.maxBlastForce &&
         verticalPosition == other.verticalPosition &&
+        particleDrag == other.particleDrag &&
+        horizontalInset == other.horizontalInset &&
+        originY == other.originY &&
+        minParticleSize == other.minParticleSize &&
+        maxParticleSize == other.maxParticleSize &&
         numberOfControllers == other.numberOfControllers &&
         spreadAngle == other.spreadAngle &&
         colors.length == other.colors.length &&
@@ -96,28 +121,31 @@ class CelebrationConfig {
         //   - Right edge (index 1) shoots up-left at -3π/4 radians (-135°) toward center
         return CelebrationConfig(
           type: CelebrationType.confetti,
-          duration: const Duration(milliseconds: 500),
+          // One short, crisp burst from each bottom corner (like a party popper)
+          duration: const Duration(milliseconds: 250),
+          // Brand-led palette: theme colors dominate, one warm gold accent
           colors: [
             primaryColor,
             secondaryColor,
             tertiaryColor,
-            Colors.pink,
-            Colors.orange,
-            Colors.purple,
-            Colors.yellow,
-            Colors.green,
+            primaryColor.withOpacity(0.7),
+            const Color(0xFFFFC857),
+            Colors.white,
           ],
-          blastDirection: -math.pi * 4, // Base direction (used for non-edge cases)
-          emissionFrequency: 0.5,
-          numberOfParticles: 30,
-          gravity: 0.5, // Pulls confetti down after it goes up
-          minBlastForce: 400, // Increased force to reach middle to top of screen
-          maxBlastForce: 500, // Increased force to reach middle to top of screen
-          verticalPosition:
-              ConfettiVerticalPosition.bottom, // Controllers at absolute bottom edges
-          numberOfControllers: 2, // 2 controllers: one at left edge, one at right edge
-          spreadAngle:
-              math.pi, // Spread angle (used for non-edge cases)
+          blastDirection: -math.pi / 2,
+          emissionFrequency: 0.04, // a handful of emissions, not a stream
+          numberOfParticles: 8, // ~16-20 pieces per cannon
+          gravity: 0.25, // gentle fall
+          minBlastForce: 35,
+          maxBlastForce: 75,
+          particleDrag: 0.07, // slows quickly, then floats down
+          horizontalInset: 0.45, // cannons sit at x = ±0.55, not the corners
+          originY: 0.35, // lower-middle of the screen, not the bottom edge
+          minParticleSize: const Size(6, 4),
+          maxParticleSize: const Size(11, 7),
+          verticalPosition: ConfettiVerticalPosition.bottom,
+          numberOfControllers: 2,
+          spreadAngle: math.pi,
         );
 
       case RSVPStatus.MAYBE:

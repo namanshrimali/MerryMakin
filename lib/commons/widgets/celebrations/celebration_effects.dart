@@ -58,7 +58,7 @@ class ConfettiEffect extends CelebrationEffect {
   void play() {
     // Play all controllers with slight delays for more dynamic effect
     for (int i = 0; i < _controllers.length; i++) {
-      Future.delayed(Duration(milliseconds: i * 0), () {
+      Future.delayed(Duration(milliseconds: i * 80), () {
         _controllers[i].play();
       });
     }
@@ -91,6 +91,9 @@ class ConfettiEffect extends CelebrationEffect {
                 colors: config.colors,
                 minBlastForce: config.minBlastForce,
                 maxBlastForce: config.maxBlastForce,
+                minimumSize: config.minParticleSize,
+                maximumSize: config.maxParticleSize,
+                particleDrag: config.particleDrag,
                 shouldLoop: false,
               ),
             ),
@@ -118,9 +121,15 @@ class ConfettiEffect extends CelebrationEffect {
       horizontalX = 0.0; // Center
     } else {
       // Map index to position between -1.0 (left) and 1.0 (right)
-      horizontalX = -1.0 + (index / (totalControllers - 1)) * 2.0;
+      horizontalX = (-1.0 + (index / (totalControllers - 1)) * 2.0) *
+          (1.0 - config.horizontalInset);
     }
     
+    final originY = config.originY;
+    if (originY != null && verticalPositionOverride == null) {
+      return Alignment(horizontalX, originY);
+    }
+
     // Combine with vertical position
     switch (verticalPos) {
       case ConfettiVerticalPosition.top:
@@ -152,10 +161,10 @@ class ConfettiEffect extends CelebrationEffect {
       if (index == 0) {
         // also need to account for spread angle
         // Left edge: shoot up-right (-π/4 radians = -45°)
-        return -1.308997;
+        return -1.1; // ~63° up-right
       } else {
         // Right edge: shoot up-left (-3π/4 radians = -135°)
-        return -1.832596;
+        return -2.04; // ~63° up-left
       }
     }
     
