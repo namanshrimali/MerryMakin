@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:merrymakin/commons/models/event.dart';
+import 'package:merrymakin/commons/models/rsvp.dart';
 
 /// iOS Live Activity / Dynamic Island countdown for an upcoming event.
 /// No-op on web and non-iOS platforms.
@@ -37,6 +38,20 @@ class LiveActivityService {
         'eventId': current.id,
         'eventName': current.name,
         'location': current.location,
+        'locationName': current.locationDetails?.name,
+        'address': current.locationDetails?.getAddress(),
+        'lat': current.locationDetails?.locationLat,
+        'lng': current.locationDetails?.locationLng,
+        'hostNames': current.hosts.map((h) => h.getFirstAndLastName()).toList(),
+        'hostInitials': current.hosts
+            .map((h) => h.getInitials().join().toUpperCase())
+            .toList(),
+        'goingCount': current.isGuestCountHidden
+            ? null
+            : (current.attendees == null
+                ? 0
+                : current.getAttendeesAndPlusOnesByRsvpStatus(RSVPStatus.GOING).length),
+        'imageUrl': current.imageUrl,
         'startMs': start.millisecondsSinceEpoch.toDouble(),
         'endMs': end.millisecondsSinceEpoch.toDouble(),
       });

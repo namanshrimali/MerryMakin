@@ -9,6 +9,15 @@ struct EventCountdownAttributes: ActivityAttributes {
         var location: String?
         var startDate: Date
         var endDate: Date
+        var locationName: String? = nil
+        var address: String? = nil
+        var lat: Double? = nil
+        var lng: Double? = nil
+        var hostNames: [String] = []
+        var hostInitials: [String] = []
+        var goingCount: Int? = nil
+        /// Tiny JPEG thumbnail (ActivityKit state is capped at ~4KB).
+        var thumbnail: Data? = nil
     }
 
     var eventId: String

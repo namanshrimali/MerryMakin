@@ -19,7 +19,7 @@ struct EventCountdownLiveActivity: Widget {
         ActivityConfiguration(for: EventCountdownAttributes.self) { context in
             LockScreenView(state: context.state)
                 .padding(16)
-                .activityBackgroundTint(Color.black.opacity(0.75))
+                .activityBackgroundTint(Color(red: 0.08, green: 0.1, blue: 0.14).opacity(0.85))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             let s = context.state
@@ -73,20 +73,135 @@ struct StatusText: View {
 struct LockScreenView: View {
     let state: EventCountdownAttributes.ContentState
 
+    private var directionsURL: URL? {
+        if let lat = state.lat, let lng = state.lng, lat != 0 || lng != 0 {
+            return URL(string: "http://maps.apple.com/?daddr=\(lat),\(lng)")
+        }
+        let q = state.address ?? state.location ?? ""
+        guard !q.isEmpty, let e = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return nil }
+        return URL(string: "http://maps.apple.com/?daddr=\(e)")
+    }
+
+    private var subtitle: String {
+        var parts: [String] = []
+        let h = state.hostNames
+        if h.count == 1 { parts.append(h[0]) }
+        else if h.count == 2 { parts.append("\(h[0]) & \(h[1])") }
+        else if h.count > 2 { parts.append("\(h[0]) & \(h.count - 1) others") }
+        if let g = state.goingCount, g > 0 { parts.append("\(g) going") }
+        return parts.joined(separator: " • ")
+    }
+
+    private var placeTitle: String {
+        if let n = state.locationName, !n.isEmpty { return n }
+        return state.location ?? ""
+    }
+
+    private var placeSubtitle: String? {
+        if let n = state.locationName, !n.isEmpty, let a = state.address, !a.isEmpty { return a }
+        return nil
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "party.popper.fill").font(.title).foregroundColor(brand)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(state.eventName).font(.headline).lineLimit(1).foregroundColor(.white)
-                if let loc = state.location, !loc.isEmpty {
-                    Text(loc).font(.caption).lineLimit(1).foregroundColor(.white.opacity(0.7))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6).fill(brand)
+                    Text("M").font(.system(size: 12, weight: .bold)).foregroundColor(.white)
+                }.frame(width: 22, height: 22)
+                Text("MerryMakin • \(state.startDate, format: .dateTime.hour().minute())")
+                    .font(.system(size: 13, weight: .medium)).foregroundColor(.white.opacity(0.8))
+                Spacer()
+                StatusBadge(state: state)
+            }
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(state.eventName).font(.system(size: 19, weight: .bold))
+                        .lineLimit(2).foregroundColor(.white)
+                    if !subtitle.isEmpty {
+                        HStack(spacing: 6) {
+                            HStack(spacing: -6) {
+                                ForEach(Array(state.hostInitials.prefix(2).enumerated()), id: \.offset) { _, ini in
+                                    Text(ini).font(.system(size: 8, weight: .bold)).foregroundColor(.white)
+                                        .frame(width: 18, height: 18)
+                                        .background(Circle().fill(brand))
+                                        .overlay(Circle().stroke(Color.black.opacity(0.6), lineWidth: 1.5))
+                                }
+                            }
+                            Text(subtitle).font(.system(size: 13)).lineLimit(1)
+                                .foregroundColor(.white.opacity(0.8))
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                Thumbnail(data: state.thumbnail)
+            }
+            if !placeTitle.isEmpty {
+                Divider().background(Color.white.opacity(0.2))
+                HStack {
+                    Image(systemName: "location.fill").font(.system(size: 13))
+                        .foregroundColor(Color(red: 0.45, green: 0.7, blue: 1))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(placeTitle).font(.system(size: 14, weight: .semibold))
+                            .lineLimit(1).foregroundColor(.white)
+                        if let sub = placeSubtitle {
+                            Text(sub).font(.system(size: 12)).lineLimit(1)
+                                .foregroundColor(.white.opacity(0.6))
+                        }
+                    }
+                    Spacer()
+                    if let url = directionsURL {
+                        Link(destination: url) {
+                            Text("Directions ↗").font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .background(Capsule().fill(Color.white.opacity(0.15)))
+                                .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 1))
+                        }
+                    }
                 }
             }
-            Spacer()
-            StatusText(state: state)
-                .font(.title2.monospacedDigit().bold())
-                .foregroundColor(.white)
-                .multilineTextAlignment(.trailing)
+        }
+    }
+}
+
+@available(iOS 16.1, *)
+struct Thumbnail: View {
+    let data: Data?
+    var body: some View {
+        Group {
+            if let d = data, let ui = UIImage(data: d) {
+                Image(uiImage: ui).resizable().scaledToFill()
+            } else {
+                LinearGradient(colors: [brand, Color(red: 0.3, green: 0.4, blue: 0.9)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .overlay(Image(systemName: "party.popper.fill").foregroundColor(.white))
+            }
+        }
+        .frame(width: 56, height: 56)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// "● HAPPENING" while live, otherwise a countdown to the start.
+@available(iOS 16.1, *)
+struct StatusBadge: View {
+    let state: EventCountdownAttributes.ContentState
+    var body: some View {
+        TimelineView(.explicit([Date()] + [state.startDate, state.endDate].filter { $0 > Date() })) { t in
+            if t.date < state.startDate {
+                Text(timerInterval: t.date...state.startDate, countsDown: true)
+                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    .foregroundColor(.white.opacity(0.85)).multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 80)
+            } else {
+                HStack(spacing: 5) {
+                    Circle().fill(Color(red: 0.9, green: 0.3, blue: 0.35)).frame(width: 7, height: 7)
+                    Text(t.date < state.endDate ? "HAPPENING" : "ENDED")
+                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .foregroundColor(Color(red: 0.9, green: 0.4, blue: 0.45))
+                }
+            }
         }
     }
 }
