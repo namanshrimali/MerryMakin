@@ -15,6 +15,10 @@ struct EventCountdownAttributes: ActivityAttributes {
         var lng: Double? = nil
         var hostNames: [String] = []
         var hostInitials: [String] = []
+        /// Tiny avatars aligned with hostNames (empty Data = no photo).
+        var hostPhotos: [Data] = []
+        /// Set by the app (the extension can't query installed apps).
+        var hasGoogleMaps: Bool = false
         var goingCount: Int? = nil
         /// Tiny JPEG thumbnail (ActivityKit state is capped at ~4KB).
         var thumbnail: Data? = nil

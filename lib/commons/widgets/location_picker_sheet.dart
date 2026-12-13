@@ -151,10 +151,7 @@ class _LocationPickerSheetState extends State<LocationPickerSheet>
       final uri = Uri.parse('https://places.googleapis.com/v1/places:autocomplete');
       final response = await http.post(
         uri,
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Goog-Api-Key': googleMapsApiKey,
-        },
+        headers: placesHeaders({'Content-Type': 'application/json'}),
         body: jsonEncode({'input': input}),
       );
       debugPrint('[Places] autocomplete HTTP ${response.statusCode}, body: ${response.body}');
@@ -201,10 +198,9 @@ class _LocationPickerSheetState extends State<LocationPickerSheet>
       final uri = Uri.parse(
         'https://places.googleapis.com/v1/places/${Uri.encodeComponent(prediction.placeId)}',
       );
-      final response = await http.get(uri, headers: {
-        'X-Goog-Api-Key': googleMapsApiKey,
+      final response = await http.get(uri, headers: placesHeaders({
         'X-Goog-FieldMask': 'formattedAddress,location',
-      });
+      }));
       debugPrint('[Places] details HTTP ${response.statusCode}, body: ${response.body}');
       if (!mounted) return;
       if (response.statusCode != 200) {

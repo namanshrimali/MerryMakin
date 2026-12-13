@@ -6,6 +6,14 @@ import 'package:merrymakin/commons/models/event.dart';
 /// Extensible notification types for event reminders.
 /// Add new enum values (e.g. ONE_DAY_REMINDER) with config to extend.
 enum NotificationType {
+  /// Fires at startDateTime - 24 hours.
+  /// idBase 2000000 keeps its ID range clear of the other types.
+  oneDayReminder(
+    offset: Duration(hours: 24),
+    channelId: 'event_reminders',
+    idBase: 2000000,
+  ),
+
   /// Fires at startDateTime - 2 hours.
   twoHourReminder(
     offset: Duration(hours: 2),
@@ -55,6 +63,12 @@ enum NotificationType {
 
   List<_CopyOption> get _copyOptions {
     switch (this) {
+      case NotificationType.oneDayReminder:
+        return [
+          _CopyOption('Tomorrow — mark your calendar', _oneDayBodyA),
+          _CopyOption('1 day to go', _oneDayBodyB),
+          _CopyOption('See you tomorrow', _oneDayBodyC),
+        ];
       case NotificationType.twoHourReminder:
         return [
           _CopyOption('Heads up — party in 2 hours', _twoHourBodyA),
@@ -79,6 +93,22 @@ class _CopyOption {
 
 String? _formatTime(DateTime? dt) =>
     dt != null ? DateFormat('h:mm a').format(dt.toLocal()) : null;
+
+String _oneDayBodyA(Event e) {
+  final time = _formatTime(e.startDateTime);
+  final loc = e.location?.trim();
+  if (time != null && loc != null && loc.isNotEmpty) {
+    return '${e.name} • $time at $loc';
+  }
+  if (time != null) {
+    return '${e.name} • $time';
+  }
+  return e.name;
+}
+
+String _oneDayBodyB(Event e) => '${e.name} is happening tomorrow';
+
+String _oneDayBodyC(Event e) => e.name;
 
 String _twoHourBodyA(Event e) {
   final time = _formatTime(e.startDateTime);

@@ -58,9 +58,13 @@ class _ProTabViewState extends State<ProTabView> with SingleTickerProviderStateM
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Tab(
-          child: ProText(
-            title,
-            textAlign: TextAlign.center,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 220),
+            child: ProText(
+              title,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+            ),
           ),
         ),
       );

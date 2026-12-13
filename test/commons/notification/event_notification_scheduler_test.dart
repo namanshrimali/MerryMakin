@@ -11,6 +11,8 @@ void main() {
       // range is [1000, 999999]. eventStart must use idBase >= 1000000 so ranges never overlap.
       expect(NotificationType.eventStart.idBase, greaterThanOrEqualTo(1000000));
       expect(NotificationType.twoHourReminder.idBase, lessThan(1000000));
+      // oneDayReminder sits above eventStart's range [1000000, 1998999].
+      expect(NotificationType.oneDayReminder.idBase, greaterThanOrEqualTo(2000000));
     });
   });
 

@@ -20,7 +20,17 @@ final class LiveActivityBridge {
                       let endMs = a["endMs"] as? Double else { result(false); return }
                 Task {
                     var thumb: Data? = nil
-                    if let u = a["imageUrl"] as? String, !u.isEmpty { thumb = await thumbnail(from: u) }
+                    if let u = a["imageUrl"] as? String, !u.isEmpty { thumb = await resized(from: u, sides: [64, 56, 48, 40], maxBytes: 1400) }
+                    var hostPhotos: [Data] = []
+                    for (i, u) in (a["hostPhotoUrls"] as? [String] ?? []).enumerated() {
+                        // Only the first two avatars are shown; keep the payload small.
+                        if i < 2, !u.isEmpty, let d = await resized(from: u, sides: [28, 24, 20], maxBytes: 350) {
+                            hostPhotos.append(d)
+                        } else { hostPhotos.append(Data()) }
+                    }
+                    let hasGoogleMaps = await MainActor.run {
+                        UIApplication.shared.canOpenURL(URL(string: "comgooglemaps://")!)
+                    }
                     let state = EventCountdownAttributes.ContentState(
                         eventName: name,
                         location: a["location"] as? String,
@@ -32,6 +42,8 @@ final class LiveActivityBridge {
                         lng: a["lng"] as? Double,
                         hostNames: a["hostNames"] as? [String] ?? [],
                         hostInitials: a["hostInitials"] as? [String] ?? [],
+                        hostPhotos: hostPhotos,
+                        hasGoogleMaps: hasGoogleMaps,
                         goingCount: a["goingCount"] as? Int,
                         thumbnail: thumb)
                     result(await startOrUpdate(id: id, state: state))
@@ -47,7 +59,10 @@ final class LiveActivityBridge {
 
     @available(iOS 16.2, *)
     private static func startOrUpdate(id: String, state: EventCountdownAttributes.ContentState) async -> Bool {
-        let content = ActivityContent(state: state, staleDate: state.endDate)
+        // Stale at the start time makes iOS re-render the activity then (flipping countdown -> LIVE)
+        // even when the app isn't running; afterwards it goes stale at the end.
+        let content = ActivityContent(state: state,
+                                      staleDate: Date() < state.startDate ? state.startDate : state.endDate)
         // Only one event at a time: end any other activity first.
         await endAll(except: id)
         if let existing = Activity<EventCountdownAttributes>.activities.first(where: { $0.attributes.eventId == id }) {
@@ -71,20 +86,22 @@ final class LiveActivityBridge {
         }
     }
 
-    /// Downloads and shrinks the event image so it fits ActivityKit's payload limit.
-    private static func thumbnail(from urlString: String) async -> Data? {
+    /// Downloads and shrinks an image so it fits ActivityKit's ~4KB payload limit.
+    private static func resized(from urlString: String, sides: [CGFloat], maxBytes: Int) async -> Data? {
         guard let url = URL(string: urlString),
               let (data, _) = try? await URLSession.shared.data(from: url),
               let img = UIImage(data: data) else { return nil }
-        let side: CGFloat = 112
         let fmt = UIGraphicsImageRendererFormat(); fmt.scale = 1
-        let scaled = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: fmt).image { _ in
-            let r = max(side / img.size.width, side / img.size.height)
-            let w = img.size.width * r, h = img.size.height * r
-            img.draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
-        }
-        for q in stride(from: 0.6, through: 0.1, by: -0.1) {
-            if let d = scaled.jpegData(compressionQuality: q), d.count <= 2200 { return d }
+        // Try progressively smaller sizes until one compresses under the byte budget.
+        for side in sides {
+            let scaled = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: fmt).image { _ in
+                let r = max(side / img.size.width, side / img.size.height)
+                let w = img.size.width * r, h = img.size.height * r
+                img.draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
+            }
+            for q in stride(from: 0.6, through: 0.1, by: -0.1) {
+                if let d = scaled.jpegData(compressionQuality: q), d.count <= maxBytes { return d }
+            }
         }
         return nil
     }

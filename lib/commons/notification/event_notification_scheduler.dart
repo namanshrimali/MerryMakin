@@ -213,7 +213,10 @@ class EventNotificationScheduler implements NotificationScheduler {
       ];
 
       // Time-dependent, so run before the signature short-circuit below.
-      await _liveActivity.syncForEvents(eligible);
+      await _liveActivity.syncForEvents([
+        for (final e in events)
+          if (_eligibilityChecker.shouldShowLiveActivity(e, user)) e,
+      ]);
 
       // Skip work if nothing relevant changed since the last successful sync.
       final signature = _signature(eligible, user);
