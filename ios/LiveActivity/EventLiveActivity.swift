@@ -43,11 +43,31 @@ struct EventCountdownLiveActivity: Widget {
             } compactLeading: {
                 Image(systemName: "party.popper.fill").foregroundColor(brand)
             } compactTrailing: {
-                StatusText(state: s).monospacedDigit().frame(maxWidth: 52)
+                StatusText(state: s).monospacedDigit().frame(maxWidth: 64)
             } minimal: {
                 Image(systemName: "party.popper.fill").foregroundColor(brand)
             }
         }
+    }
+}
+
+private let liveGreen = Color(red: 0.2, green: 0.78, blue: 0.4)
+
+/// Green "LIVE" pill shown once the event has started.
+@available(iOS 16.1, *)
+struct LivePill: View {
+    var compact: Bool
+    var body: some View {
+        HStack(spacing: compact ? 3 : 5) {
+            Circle().fill(liveGreen).frame(width: compact ? 5 : 7, height: compact ? 5 : 7)
+            Text("LIVE")
+                .font(.system(size: compact ? 11 : 12, weight: .bold))
+                .foregroundColor(liveGreen)
+                .lineLimit(1).fixedSize()
+        }
+        .padding(.horizontal, compact ? 6 : 10).padding(.vertical, compact ? 2 : 4)
+        .background(Capsule().fill(liveGreen.opacity(0.18)))
+        .overlay(Capsule().stroke(liveGreen.opacity(0.5), lineWidth: 1))
     }
 }
 
@@ -61,7 +81,7 @@ struct StatusText: View {
             if timeline.date < state.startDate {
                 Text(timerInterval: timeline.date...state.startDate, countsDown: true)
             } else if timeline.date < state.endDate {
-                Text("Now")
+                LivePill(compact: true)
             } else {
                 Text("Ended")
             }
@@ -195,11 +215,12 @@ struct StatusBadge: View {
                     .foregroundColor(.white.opacity(0.85)).multilineTextAlignment(.trailing)
                     .frame(maxWidth: 80)
             } else {
-                HStack(spacing: 5) {
-                    Circle().fill(Color(red: 0.9, green: 0.3, blue: 0.35)).frame(width: 7, height: 7)
-                    Text(t.date < state.endDate ? "HAPPENING" : "ENDED")
+                if t.date < state.endDate {
+                    LivePill(compact: false)
+                } else {
+                    Text("ENDED")
                         .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                        .foregroundColor(Color(red: 0.9, green: 0.4, blue: 0.45))
+                        .foregroundColor(.white.opacity(0.6))
                 }
             }
         }
