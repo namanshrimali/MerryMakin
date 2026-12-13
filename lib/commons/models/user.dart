@@ -90,12 +90,17 @@ class User {
   }
 
   List<String> getInitials() {
-    return [givenName?[0] ?? '', familyName?[0] ?? ''];
+    String initial(String? name) {
+      final trimmed = name?.trim() ?? '';
+      return trimmed.isEmpty ? '' : trimmed[0];
+    }
+    return [initial(givenName), initial(familyName)];
   }
 
   String getFirstAndLastName() {
     // google gives first and last name together so have a validation
-    return givenName != null && familyName == null ?  getFirstName() : '${getFirstName()} ${getLastName()}';
+    final hasLastName = familyName != null && familyName!.trim().isNotEmpty;
+    return givenName != null && !hasLastName ?  getFirstName() : '${getFirstName()} ${getLastName()}';
   }
 
   bool isUserAuthorized() {

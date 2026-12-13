@@ -349,8 +349,8 @@ class _CommentSectionState extends State<CommentSection> {
             ),
             if (widget.event.comments != null &&
                 widget.event.comments!.isNotEmpty)
-              ..._buildComments(widget.event, context, cookiesService,
-                  cookiesService.currentJwtToken == null),
+              ..._buildComments(
+                  widget.event, context, cookiesService, false),
             if (widget.event.comments == null || widget.event.comments!.isEmpty)
               SizedBox(
                   height: 200,

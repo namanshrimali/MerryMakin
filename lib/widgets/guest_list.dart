@@ -9,7 +9,6 @@ import 'package:merrymakin/widgets/rsvp_questionnaire_widget.dart';
 import '../commons/models/event.dart';
 import '../commons/models/event_attendee.dart';
 import '../commons/models/rsvp.dart';
-import '../commons/models/user.dart';
 import '../commons/themes/pro_themes.dart';
 import '../commons/widgets/buttons/pro_outlined_button.dart';
 import '../commons/widgets/buttons/pro_primary_button.dart';
@@ -818,11 +817,7 @@ class GuestList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final User? user = AppFactory().cookiesService.currentUser;
-    final isUserAuthorized = user?.isUserAuthorized() ?? false;
-    // if (!isUserAuthorized) {
-    //   return _buildUnAuthorizedGuestState(context);
-    // }
-    return _buildGuestList(context, isUserAuthorized);
+    // Everyone (signed in or not) can see who has RSVP'd.
+    return _buildGuestList(context, true);
   }
 }

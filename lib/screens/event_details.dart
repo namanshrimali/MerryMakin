@@ -494,6 +494,40 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
     );
   }
 
+  String _joinHostNames(List<String> names) {
+    if (names.length <= 1) return names.join();
+    if (names.length == 2) return '${names[0]} and ${names[1]}';
+    return '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+  }
+
+  Widget _buildHostAvatars(List<User> hosts) {
+    const double radius = 24;
+    const double ring = 2;
+    const double diameter = (radius + ring) * 2;
+    const double step = diameter * 0.7; // ~30% overlap
+    return SizedBox(
+      width: diameter + (hosts.length - 1) * step,
+      height: diameter,
+      child: Stack(
+        children: [
+          for (int i = 0; i < hosts.length; i++)
+            Positioned(
+              left: i * step,
+              child: Container(
+                padding: const EdgeInsets.all(ring),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Theme.of(context).cardColor,
+                ),
+                child: ProUserAvatar(
+                    user: hosts[i], radius: radius, showNameInTooltip: true),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget buildEventDetails(Event receivedEvent, constraints) {
     return Padding(
       padding: const EdgeInsets.only(
@@ -504,12 +538,13 @@ class _EventDetailsScreenState extends ConsumerState<EventDetailsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            ...receivedEvent.hosts
-                .map((final User host) =>
-                    ProUserAvatar(user: host, radius: 24, showNameInTooltip: true))
-                .toList(),
+            _buildHostAvatars(receivedEvent.hosts),
             const SizedBox(height: generalAppLevelPadding),
-            ProText('Hosted by ${receivedEvent.hosts.map((host) => host.getFirstAndLastName()).join(', ')}', textStyle: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            ProText(
+              '${_joinHostNames(receivedEvent.hosts.map((host) => host.getFirstName()).toList())}',
+              textAlign: TextAlign.center,
+              textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+            ),
             const SizedBox(height: generalAppLevelPadding / 4),
             ProText(
               textAlign: TextAlign.center,

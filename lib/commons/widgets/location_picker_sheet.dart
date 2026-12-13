@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -137,7 +138,8 @@ class _LocationPickerSheetState extends State<LocationPickerSheet>
   }
 
   Future<void> _fetchPredictions(String input) async {
-    if (googleMapsApiKey.isEmpty) {
+    debugPrint('[Places] autocomplete: input="$input", keyEmpty=${googleMapsApiKey.isEmpty}, web=$kIsWeb');
+    if (googleMapsApiKey.isEmpty || input.isEmpty) {
       setState(() {
         _predictions = [];
         _isLoadingPredictions = false;
@@ -146,32 +148,40 @@ class _LocationPickerSheetState extends State<LocationPickerSheet>
     }
     setState(() => _isLoadingPredictions = true);
     try {
-      final uri = Uri.parse(
-        'https://maps.googleapis.com/maps/api/place/autocomplete/json'
-        '?input=${Uri.encodeComponent(input)}'
-        '&key=$googleMapsApiKey',
+      final uri = Uri.parse('https://places.googleapis.com/v1/places:autocomplete');
+      final response = await http.post(
+        uri,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': googleMapsApiKey,
+        },
+        body: jsonEncode({'input': input}),
       );
-      final response = await http.get(uri);
+      debugPrint('[Places] autocomplete HTTP ${response.statusCode}, body: ${response.body}');
       if (!mounted) return;
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      if (data['status'] != 'OK' && data['status'] != 'ZERO_RESULTS') {
+      if (response.statusCode != 200) {
+        debugPrint('[Places] autocomplete failed: ${data['error']}');
         setState(() {
           _predictions = [];
           _isLoadingPredictions = false;
         });
         return;
       }
-      final list = (data['predictions'] as List?) ?? [];
+      final list = (data['suggestions'] as List?) ?? [];
       setState(() {
         _predictions = list
-            .map((e) => _PlacePrediction(
-                  placeId: (e as Map)['place_id'] as String? ?? '',
-                  description: e['description'] as String? ?? '',
+            .map((e) => (e as Map)['placePrediction'] as Map?)
+            .whereType<Map>()
+            .map((pp) => _PlacePrediction(
+                  placeId: pp['placeId'] as String? ?? '',
+                  description: (pp['text'] as Map?)?['text'] as String? ?? '',
                 ))
             .toList();
         _isLoadingPredictions = false;
       });
-    } catch (_) {
+    } catch (e, st) {
+      debugPrint('[Places] autocomplete EXCEPTION: $e\n$st');
       if (mounted) {
         setState(() {
           _predictions = [];
@@ -189,29 +199,24 @@ class _LocationPickerSheetState extends State<LocationPickerSheet>
     });
     try {
       final uri = Uri.parse(
-        'https://maps.googleapis.com/maps/api/place/details/json'
-        '?place_id=${Uri.encodeComponent(prediction.placeId)}'
-        '&fields=formatted_address,geometry'
-        '&key=$googleMapsApiKey',
+        'https://places.googleapis.com/v1/places/${Uri.encodeComponent(prediction.placeId)}',
       );
-      final response = await http.get(uri);
+      final response = await http.get(uri, headers: {
+        'X-Goog-Api-Key': googleMapsApiKey,
+        'X-Goog-FieldMask': 'formattedAddress,location',
+      });
+      debugPrint('[Places] details HTTP ${response.statusCode}, body: ${response.body}');
       if (!mounted) return;
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      if (data['status'] != 'OK') {
+      if (response.statusCode != 200) {
         setState(() => _isLoadingDetails = false);
         return;
       }
-      final result = data['result'] as Map<String, dynamic>?;
+      final result = jsonDecode(response.body) as Map<String, dynamic>;
       final formattedAddress =
-          result?['formatted_address'] as String? ?? prediction.description;
-      final geometry = result?['geometry'] as Map<String, dynamic>?;
-      double? lat;
-      double? lng;
-      if (geometry != null && geometry['location'] != null) {
-        final loc = geometry['location'] as Map<String, dynamic>;
-        lat = (loc['lat'] is num) ? (loc['lat'] as num).toDouble() : null;
-        lng = (loc['lng'] is num) ? (loc['lng'] as num).toDouble() : null;
-      }
+          result['formattedAddress'] as String? ?? prediction.description;
+      final loc = result['location'] as Map<String, dynamic>?;
+      final lat = (loc?['latitude'] as num?)?.toDouble();
+      final lng = (loc?['longitude'] as num?)?.toDouble();
       setState(() {
         _selectedAddress = formattedAddress;
         _selectedLat = lat;
@@ -221,7 +226,8 @@ class _LocationPickerSheetState extends State<LocationPickerSheet>
         _isLoadingDetails = false;
       });
       _searchFocusNode.unfocus();
-    } catch (_) {
+    } catch (e, st) {
+      debugPrint('[Places] details EXCEPTION: $e\n$st');
       if (mounted) setState(() => _isLoadingDetails = false);
     }
   }
