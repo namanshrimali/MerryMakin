@@ -45,7 +45,7 @@ class ProDateTimePicker extends StatelessWidget {
   Future<void> _selectDateTime(BuildContext context) async {
     final DateTime? pickedDate = await showDatePicker(
       context: context,
-      initialDate: initialValue ?? getNextSaturdayAt7pmUtc(),
+      initialDate: initialValue ?? getNextWeekendAt7pm(),
       firstDate: firstDate,
       lastDate: lastDate,
     );
@@ -58,7 +58,7 @@ class ProDateTimePicker extends StatelessWidget {
       context: context,
       initialTime: initialValue != null
           ? TimeOfDay.fromDateTime(initialValue!)
-          : TimeOfDay.fromDateTime(getNextSaturdayAt7pmUtc()),
+          : TimeOfDay.fromDateTime(getNextWeekendAt7pm()),
     );
 
     if (pickedTime == null) return;

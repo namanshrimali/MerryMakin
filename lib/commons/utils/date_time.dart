@@ -342,26 +342,14 @@ String getRelativeTimePassed(DateTime dateTime) {
   return '${(differenceDays / 365).ceil()}y';
 }
 
-DateTime getNextSaturdayAt7pmUtc() {
-  // Get the current date and time
-  DateTime now = DateTime.now();
-
-  // Find the number of days to the next Saturday
-  int daysToSaturday = DateTime.saturday - now.weekday;
-  if (daysToSaturday <= 0) {
-    daysToSaturday += 7; // If today is Saturday, we want the next Saturday
+/// Nearest upcoming Friday, Saturday or Sunday at 7:00 PM (local time).
+/// Today counts if it is one of those days and 7 PM hasn't passed yet.
+DateTime getNextWeekendAt7pm() {
+  final now = DateTime.now();
+  for (int i = 0; i <= 7; i++) {
+    final day = DateTime(now.year, now.month, now.day + i, 19);
+    final isWeekend = day.weekday >= DateTime.friday;
+    if (isWeekend && day.isAfter(now)) return day;
   }
-
-  // Calculate the next Saturday date and set the time to 7:00 PM
-  DateTime nextSaturday = now.add(Duration(days: daysToSaturday));
-  DateTime nextSaturdayAt7pm = DateTime(
-    nextSaturday.year,
-    nextSaturday.month,
-    nextSaturday.day,
-    19, // 7:00 PM
-    0,  // minutes
-    0,  // seconds
-  );
-
-  return nextSaturdayAt7pm;
+  return DateTime(now.year, now.month, now.day + 1, 19);
 }
