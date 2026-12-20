@@ -21,7 +21,8 @@ struct EventCountdownLiveActivity: Widget {
         ActivityConfiguration(for: EventCountdownAttributes.self) { context in
             LockScreenView(state: context.state, isStale: context.isStale)
                 .padding(16)
-                .widgetURL(LockScreenView.mapsURL(for: context.state))
+                // Explicit "just open the app" target for taps outside the buttons.
+                .widgetURL(URL(string: "merrymakin://open"))
                 .activityBackgroundTint(Color(red: 0.08, green: 0.1, blue: 0.14).opacity(0.85))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
@@ -120,7 +121,10 @@ struct LockScreenView: View {
             dest = e
         }
         let base = state.hasGoogleMaps ? "comgooglemaps://?directionsmode=driving&daddr=" : "https://maps.apple.com/?daddr="
-        return URL(string: base + dest)
+        // Live Activity links to another app's scheme end up opening this app instead, so
+        // wrap the maps URL in our own scheme; AppDelegate unwraps it and opens Maps.
+        guard let wrapped = (base + dest).addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
+        return URL(string: "merrymakin://directions?u=" + wrapped)
     }
 
     private var subtitle: String {
@@ -188,16 +192,12 @@ struct LockScreenView: View {
             }
             if !placeTitle.isEmpty {
                 Divider().background(Color.white.opacity(0.2))
-                if let url = directionsURL {
-                    Link(destination: url) { placeRow(showsButton: true) }
-                } else {
-                    placeRow(showsButton: false)
-                }
+                placeRow
             }
         }
     }
 
-    private func placeRow(showsButton: Bool) -> some View {
+    private var placeRow: some View {
         HStack(spacing: 10) {
             ZStack {
                 Circle().fill(mapsBlue.opacity(0.2)).frame(width: 30, height: 30)
@@ -213,18 +213,20 @@ struct LockScreenView: View {
                 }
             }
             Spacer(minLength: 8)
-            if showsButton {
-                HStack(spacing: 4) {
-                    Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("Directions").font(.system(size: 13, weight: .semibold))
+            if let url = directionsURL {
+                // Only the button is tappable; the rest of the card just opens the app.
+                Link(destination: url) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.triangle.turn.up.right.diamond.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("Directions").font(.system(size: 13, weight: .semibold))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(Capsule().fill(mapsBlue))
                 }
-                .foregroundColor(.white)
-                .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(Capsule().fill(mapsBlue))
             }
         }
-        .contentShape(Rectangle())
     }
 }
 

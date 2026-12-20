@@ -556,7 +556,9 @@ class _ProRsvpModalState extends ConsumerState<RsvpModal>
       data: theme,
       child: RsvpQuestionnaireWidget(
         event: widget.event,
-        user: widget.user!,
+        // widget.user is null for guests; the user was just created in
+        // _handleContinue and stored in cookies.
+        user: widget.user ?? AppFactory().cookiesService.currentUser!,
         themeType: widget.themeType,
         onComplete: _handleQuestionnaireComplete,
       ),

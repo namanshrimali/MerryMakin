@@ -19,12 +19,20 @@ final class LiveActivityBridge {
                       let startMs = a["startMs"] as? Double,
                       let endMs = a["endMs"] as? Double else { result(false); return }
                 Task {
+                    // ActivityKit caps state at ~4KB and Data is base64'd in it (+33%), so ~2.2KB of
+                    // raw image bytes total. A JPEG's header alone is several hundred bytes, so
+                    // avatars need ~600B each or they never fit and fall back to initials.
+                    let urls = Array((a["hostPhotoUrls"] as? [String] ?? []).prefix(2))
+                    let photoCount = urls.filter { !$0.isEmpty }.count
+                    let hostBudget = photoCount == 1 ? 800 : 600
+                    let thumbBudget = max(800, 2200 - hostBudget * photoCount)
                     var thumb: Data? = nil
-                    if let u = a["imageUrl"] as? String, !u.isEmpty { thumb = await resized(from: u, sides: [64, 56, 48, 40], maxBytes: 1400) }
+                    if let u = a["imageUrl"] as? String, !u.isEmpty {
+                        thumb = await resized(from: u, sides: [64, 56, 48, 40, 32], maxBytes: thumbBudget)
+                    }
                     var hostPhotos: [Data] = []
-                    for (i, u) in (a["hostPhotoUrls"] as? [String] ?? []).enumerated() {
-                        // Only the first two avatars are shown; keep the payload small.
-                        if i < 2, !u.isEmpty, let d = await resized(from: u, sides: [28, 24, 20], maxBytes: 350) {
+                    for u in urls {
+                        if !u.isEmpty, let d = await resized(from: u, sides: [32, 28, 24, 20, 16], maxBytes: hostBudget) {
                             hostPhotos.append(d)
                         } else { hostPhotos.append(Data()) }
                     }
