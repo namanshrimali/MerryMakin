@@ -80,9 +80,29 @@ class _ProThemeEffectsState extends State<ProThemeEffects>
     _controller = AnimationController(
       duration: const Duration(seconds: 300),
       vsync: this,
-    )..repeat();
+    );
+    _syncEffects();
+  }
 
-    effects = List.generate(15, (index) => _createEffect(initialSize: index));
+  bool get _hasEffect => widget.effectType != ProEffectType.none;
+
+  // Only run the ticker when there is something to draw. A ticker that runs
+  // for ProEffectType.none forces a full-page frame every vsync.
+  void _syncEffects() {
+    effects = _hasEffect
+        ? List.generate(15, (index) => _createEffect(initialSize: index))
+        : <EffectItem>[];
+    if (_hasEffect) {
+      if (!_controller.isAnimating) _controller.repeat();
+    } else {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ProThemeEffects oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.effectType != widget.effectType) _syncEffects();
   }
 
   EffectItem _createEffect({int initialSize = 0}) {
@@ -157,23 +177,27 @@ class _ProThemeEffectsState extends State<ProThemeEffects>
     return Stack(
       children: [
         widget.child,
-        Positioned.fill(
-          child: IgnorePointer(
-            child: AnimatedBuilder(
-              animation: _controller,
-              builder: (context, child) {
-                return CustomPaint(
-                  painter: EffectPainter(
-                    themeType: widget.themeType,
-                    effectType: widget.effectType,
-                    progress: _controller.value,
-                    effects: effects,
-                  ),
-                );
-              },
+        if (_hasEffect)
+          Positioned.fill(
+            child: IgnorePointer(
+              // Isolate the per-frame repaint from the page underneath.
+              child: RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, child) {
+                    return CustomPaint(
+                      painter: EffectPainter(
+                        themeType: widget.themeType,
+                        effectType: widget.effectType,
+                        progress: _controller.value,
+                        effects: effects,
+                      ),
+                    );
+                  },
+                ),
+              ),
             ),
           ),
-        ),
       ],
     );
   }
