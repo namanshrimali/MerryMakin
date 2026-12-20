@@ -1,4 +1,6 @@
 import 'dart:math';
+import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../themes/pro_themes.dart';
 
@@ -287,128 +289,168 @@ class EffectPainter extends CustomPainter {
       }
     }
 
-    for (var effect in effects) {
-      final paint = Paint()..style = PaintingStyle.fill;
+    // Wind is global (same for every particle) - compute once per frame.
+    final windDirectionBase =
+        sin(progress * 2 * pi * 0.03) * pi * 0.7 + sin(progress * 2 * pi * 0.08) * 0.5 * 0.3;
+    final windStrength1 = sin(progress * 2 * pi * 0.3);
+    final windStrength2 = sin(progress * 2 * pi * 0.5);
+    final windStrength3 = sin(progress * 2 * pi * 0.2);
+    final windStrength =
+        ((windStrength1 * 0.5 + windStrength2 * 0.3 + windStrength3 * 0.2 + 1.0) / 2.0) * 0.2;
+    final direction =
+        (effectType == ProEffectType.balloons || effectType == ProEffectType.bubbles) ? -1 : 1;
+    final usesPalette = effectType == ProEffectType.confetti ||
+        effectType == ProEffectType.fall_leaves ||
+        effectType == ProEffectType.sakura ||
+        effectType == ProEffectType.snowflake ||
+        effectType == ProEffectType.hearts;
 
-      // Rotate through colors for Chinese New Year theme
-      if (effectType == ProEffectType.confetti ||
-          effectType == ProEffectType.fall_leaves ||
-          effectType == ProEffectType.sakura ||
-          effectType == ProEffectType.snowflake ||
-          effectType == ProEffectType.hearts) {
-        paint.color =
-            effectColors[effects.indexOf(effect) % effectColors.length]
-                .withOpacity(0.6);
-      } else {
-        paint.color = theme.primaryColor.withOpacity(0.2);
-      }
+    for (var i = 0; i < effects.length; i++) {
+      final effect = effects[i];
+      final color = usesPalette
+          ? effectColors[i % effectColors.length].withOpacity(0.6)
+          : theme.primaryColor.withOpacity(0.2);
 
-      final direction = (effectType == ProEffectType.balloons || effectType == ProEffectType.bubbles) ? -1 : 1;
-
-      // Calculate global wind direction that changes over time
-      // Wind direction oscillates naturally using sine waves
-      final windDirectionSpeed1 = 0.03; // Slow primary direction change
-      final windDirectionSpeed2 = 0.08; // Faster secondary variation
-      
-      // Combine multiple sine waves for natural wind direction changes
-      final direction1 = sin(progress * 2 * pi * windDirectionSpeed1) * pi; // -π to π
-      final direction2 = sin(progress * 2 * pi * windDirectionSpeed2) * 0.5; // Smaller variation
-      
-      // Base wind direction oscillates around 0 (horizontal) with natural variation
-      final baseWindDirection = direction1 * 0.7 + direction2 * 0.3;
-      
-      // Wind strength varies over time (using multiple sine waves for natural variation)
-      final windStrengthSpeed1 = 0.3;
-      final windStrengthSpeed2 = 0.5;
-      final windStrengthSpeed3 = 0.2;
-      
-      final windStrength1 = sin(progress * 2 * pi * windStrengthSpeed1);
-      final windStrength2 = sin(progress * 2 * pi * windStrengthSpeed2);
-      final windStrength3 = sin(progress * 2 * pi * windStrengthSpeed3);
-      
-      // Combine wind strength components (normalized to 0-1 range, then scale)
-      final normalizedWindStrength = (windStrength1 * 0.5 + windStrength2 * 0.3 + windStrength3 * 0.2 + 1.0) / 2.0;
-      final windStrength = normalizedWindStrength * 0.2; // Base wind strength multiplier
-      
-      // For snowflakes, use the global wind direction directly
-      // For other effects, add individual phase variation
-      final windDirection = baseWindDirection + effect.windPhase;
-      
-      // Calculate wind vector components (x, y) based on direction
-      final windX = cos(windDirection) * windStrength * effect.windSensitivity;
-      final windY = sin(windDirection) * windStrength * effect.windSensitivity;
-      
-      // Apply wind as 2D offset
-      final windDriftX = windX * size.width;
-      final windDriftY = windY * size.height;
-      
-      // Update position based on progress
+      final windDirection = windDirectionBase + effect.windPhase;
+      final windDriftX = cos(windDirection) * windStrength * effect.windSensitivity * size.width;
+      final windDriftY = sin(windDirection) * windStrength * effect.windSensitivity * size.height;
       final yOffset = direction * ((progress * effect.speed * size.height) % size.height);
-      
-      // Calculate position with wind effect
-      final baseX = effect.position.dx;
-      final baseY = effect.position.dy;
-      
-      final windX_final = (baseX + windDriftX) % size.width;
-      final finalX = windX_final < 0 ? windX_final + size.width : windX_final;
-      
-      final windY_final = (baseY + yOffset + windDriftY) % size.height;
-      final finalY = windY_final < 0 ? windY_final + size.height : windY_final;
-      
-      final currentPosition = Offset(finalX, finalY);
-      
-      // For leaves, update angle based on wind direction for realistic tilting
-      double currentAngle = effect.angle;
-      if (effectType == ProEffectType.fall_leaves) {
-        // Leaves tilt in the direction of wind
-        final windTilt = windDirection * 0.4; // Max tilt based on wind direction
-        currentAngle = effect.angle + windTilt;
-      }
 
+      final finalX = (effect.position.dx + windDriftX) % size.width;
+      final finalY = (effect.position.dy + yOffset + windDriftY) % size.height;
+      final position = Offset(finalX < 0 ? finalX + size.width : finalX,
+          finalY < 0 ? finalY + size.height : finalY);
+
+      // ---------------------------------------------------------------
+      // PERFORMANCE CONTRACT: effects never draw directly in this loop.
+      // Every effect goes through _blit(), which records the particle once
+      // into a cached ui.Picture and replays it with a cheap transform.
+      // Per-frame motion = translate / rotate / scale only.
+      // See EffectSpriteCache below and docs/EFFECTS_PERFORMANCE.md.
+      // ---------------------------------------------------------------
       switch (effectType) {
         case ProEffectType.none:
           break;
         case ProEffectType.snowflake:
-          // Add rotation based on progress and rotation speed
-          final rotatedAngle = effect.angle + (progress * 2 * pi * effect.rotationSpeed);
-          _drawSnowflake(
-              canvas, currentPosition, effect.size, rotatedAngle, paint,
-              snowflakeType: effect.snowflakeType ?? SnowflakeType.classic);
+          final flakeType = effect.snowflakeType ?? SnowflakeType.classic;
+          _blit(canvas,
+              kind: (ProEffectType.snowflake, flakeType),
+              color: color,
+              size: effect.size,
+              position: position,
+              rotation: effect.angle + (progress * 2 * pi * effect.rotationSpeed),
+              record: (c, paint, sz, _) =>
+                  _drawSnowflake(c, Offset.zero, sz, 0, paint, snowflakeType: flakeType));
           break;
         case ProEffectType.stars:
-          _drawStar(canvas, currentPosition, effect.size, paint);
+          _blit(canvas,
+              kind: ProEffectType.stars,
+              color: color,
+              size: effect.size,
+              position: position,
+              record: (c, paint, sz, _) => _drawStar(c, Offset.zero, sz, paint));
           break;
         case ProEffectType.bubbles:
-          _drawBubble(canvas, currentPosition, effect.size, paint);
+          _blit(canvas,
+              kind: ProEffectType.bubbles,
+              color: color,
+              size: effect.size,
+              position: position,
+              record: (c, paint, sz, _) => _drawBubble(c, Offset.zero, sz, paint));
           break;
         case ProEffectType.confetti:
-          _drawConfetti(canvas, currentPosition, effect.size, paint);
+          _blit(canvas,
+              kind: ProEffectType.confetti,
+              color: color,
+              size: effect.size,
+              position: position,
+              rotation: progress * 2 * pi,
+              record: (c, paint, sz, _) => _drawConfetti(c, Offset.zero, sz, paint));
           break;
         case ProEffectType.hearts:
-          // Add gentle rotation and pulsing animation for romantic hearts
-          final heartRotation = effect.angle + (progress * 2 * pi * 0.2);
-          // Create a gentle pulsing effect (beating heart)
-          final pulse = 1.0 + sin(progress * 2 * pi * 2.5) * 0.1;
-          _drawHeart(canvas, currentPosition, effect.size * pulse, paint, heartRotation, progress);
+          // Slow shimmer/sparkle phase is quantised into buckets: the picture
+          // is re-recorded only when the bucket changes (every ~2.5s).
+          _blit(canvas,
+              kind: ProEffectType.hearts,
+              color: color,
+              size: effect.size,
+              position: position,
+              rotation: effect.angle + (progress * 2 * pi * 0.2),
+              uniformScale: 1.0 + sin(progress * 2 * pi * 2.5) * 0.1, // beating
+              timeBuckets: 120,
+              record: (c, paint, sz, phase) =>
+                  _drawHeart(c, Offset.zero, sz, paint, 0, phase));
           break;
         case ProEffectType.balloons:
-          _drawBalloon(canvas, currentPosition, effect.size, paint);
+          _blit(canvas,
+              kind: ProEffectType.balloons,
+              color: color,
+              size: effect.size,
+              position: position,
+              record: (c, paint, sz, _) => _drawBalloon(c, Offset.zero, sz, paint));
           break;
         case ProEffectType.sakura:
-          // Petals sway side to side and tumble, each on its own rhythm
           final t = progress * 2 * pi * effect.rotationSpeed;
           final sway = sin(t + effect.windPhase) * 12;
-          final spin = effect.angle + sin(t * 0.7 + effect.windPhase) * 0.9 + windDirection * 0.2;
-          final flip = cos(t * 1.3 + effect.angle); // 3D flutter
-          _drawSakuraPetal(canvas, currentPosition.translate(sway, 0),
-              effect.size * 0.9, spin, flip, paint);
+          _blit(canvas,
+              kind: ProEffectType.sakura,
+              color: color,
+              size: effect.size * 0.9,
+              position: position.translate(sway, 0),
+              rotation: effect.angle +
+                  sin(t * 0.7 + effect.windPhase) * 0.9 +
+                  windDirection * 0.2,
+              scaleY: 0.25 + 0.75 * cos(t * 1.3 + effect.angle).abs(), // 3D flutter
+              record: (c, paint, sz, _) =>
+                  _drawSakuraPetal(c, Offset.zero, sz, 0, 1.0, paint));
           break;
         case ProEffectType.fall_leaves:
-          _drawMapleLeaf(
-              canvas, currentPosition, effect.size, currentAngle, paint);
+          _blit(canvas,
+              kind: ProEffectType.fall_leaves,
+              color: color,
+              size: effect.size,
+              position: position,
+              rotation: effect.angle + windDirection * 0.4,
+              record: (c, paint, sz, _) => _drawMapleLeaf(c, Offset.zero, sz, 0, paint));
           break;
       }
     }
+  }
+
+  /// Draws one particle from the sprite cache. This is the ONLY way effects
+  /// should put pixels on the canvas from [paint].
+  ///
+  /// [record] draws the particle centred on the origin, un-rotated, at
+  /// [size] pixels. It runs once per (kind, colour, whole-pixel size, time
+  /// bucket) and is then replayed as a single drawPicture call.
+  void _blit(
+    Canvas canvas, {
+    required Object kind,
+    required Color color,
+    required double size,
+    required Offset position,
+    required void Function(Canvas canvas, Paint paint, double size, double phase) record,
+    double rotation = 0,
+    double scaleY = 1,
+    double uniformScale = 1,
+    int timeBuckets = 1,
+  }) {
+    final picture = EffectSpriteCache.get(
+      kind: kind,
+      color: color,
+      sizePx: max(1, size.round()),
+      bucket: timeBuckets <= 1 ? 0 : (progress * timeBuckets).floor() % timeBuckets,
+      timeBuckets: timeBuckets,
+      record: record,
+    );
+    canvas.save();
+    canvas.translate(position.dx, position.dy);
+    if (rotation != 0) canvas.rotate(rotation);
+    if (uniformScale != 1 || scaleY != 1) {
+      canvas.scale(uniformScale, uniformScale * scaleY);
+    }
+    canvas.drawPicture(picture);
+    canvas.restore();
   }
 
   void _drawSakuraPetal(Canvas canvas, Offset center, double size,
@@ -473,18 +515,9 @@ class EffectPainter extends CustomPainter {
   }
 
   void _drawConfetti(Canvas canvas, Offset center, double size, Paint paint) {
-    final rect = Rect.fromCenter(
-      center: center,
-      width: size * 0.4,
-      height: size,
-    );
-
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(progress * 2 * pi);
-    canvas.translate(-center.dx, -center.dy);
-    canvas.drawRect(rect, paint);
-    canvas.restore();
+    // Rotation is applied by _blit as a transform.
+    canvas.drawRect(
+        Rect.fromCenter(center: center, width: size * 0.4, height: size), paint);
   }
 
   void _drawHeart(Canvas canvas, Offset center, double size, Paint paint, double rotation, double progress) {
@@ -1510,4 +1543,61 @@ class EffectPainter extends CustomPainter {
     return oldDelegate.progress != progress ||
         oldDelegate.effectType != effectType;
   }
+}
+
+/// Cache of recorded effect particles.
+///
+/// The painter is re-created every frame, so this must be static. Entries are
+/// bounded: one picture per (kind, colour, whole-pixel size). Animated sprites
+/// ([timeBuckets] > 1) replace their picture when the time bucket changes, so
+/// at most one bucket per sprite is alive.
+@visibleForTesting
+class EffectSpriteCache {
+  static final Map<(Object, int, int), _SpriteEntry> _entries = {};
+
+  /// Number of picture recordings since start-up. Used by tests to assert the
+  /// steady state does no re-recording.
+  static int recordCount = 0;
+
+  static int get length => _entries.length;
+
+  static void clear() {
+    _entries.clear();
+    recordCount = 0;
+  }
+
+  static ui.Picture get({
+    required Object kind,
+    required Color color,
+    required int sizePx,
+    required int bucket,
+    required int timeBuckets,
+    required void Function(Canvas, Paint, double, double) record,
+  }) {
+    final key = (kind, color.value, sizePx);
+    final existing = _entries[key];
+    if (existing != null && existing.bucket == bucket) return existing.picture;
+    // The replaced picture is left to the GC: the layer tree of the frame in
+    // flight may still reference it.
+
+    final recorder = ui.PictureRecorder();
+    record(
+      Canvas(recorder),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.fill,
+      sizePx.toDouble(),
+      timeBuckets <= 1 ? 0 : bucket / timeBuckets,
+    );
+    recordCount++;
+    final picture = recorder.endRecording();
+    _entries[key] = _SpriteEntry(bucket, picture);
+    return picture;
+  }
+}
+
+class _SpriteEntry {
+  final int bucket;
+  final ui.Picture picture;
+  _SpriteEntry(this.bucket, this.picture);
 }
